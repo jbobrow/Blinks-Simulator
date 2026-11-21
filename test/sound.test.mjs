@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, compileSketch } from '../js/compiler/index.js';
 import * as H from '../js/compiler/rt.js';
-import { sim, compileErr } from './helpers.mjs';
+import { readFileSync } from 'node:fs';
+import { sim, compileErr, click } from './helpers.mjs';
 
 const bloops = (src, cells = [[0, 0]]) => {
   const s = sim(src, cells);
@@ -109,4 +110,18 @@ test('tone() points to the Bloop functions', () => {
 test('Custom Blinklib has no Bloop sound', () => {
   const r = compileSketch({ files: { 'a.ino': '#define BGA_CUSTOM_BLINKLIB\nvoid setup() {} void loop() { setNote(NOTE_C); }' }, main: 'a.ino', sdk: 'bga' });
   assert.equal(r.ok, false);
+});
+
+test('Steps: double-click the end of a line for a scale, or the middle for the same notes both ways', () => {
+  const src = readFileSync(new URL('../examples/sound/04-Steps.ino', import.meta.url), 'utf8');
+  const { w, b } = bloops(src, Array.from({ length: 8 }, (_, i) => [i, 0]));
+  w.advance(500);
+  // what each Bloop plays while its button is held
+  const notes = () => b.map(x => { x.rawButton = true; w.advance(60); const v = x.voice(); x.rawButton = false; w.advance(40); return v ? v.note : 0; });
+  const doubleClick = x => { click(w, x); click(w, x); w.advance(1500); };
+  assert.deepEqual(notes(), [0, 0, 0, 0, 0, 0, 0, 0], 'quiet until one is double-clicked');
+  doubleClick(b[0]);
+  assert.deepEqual(notes(), [36, 38, 40, 41, 43, 45, 47, 48], 'C D E F G A B C');
+  doubleClick(b[3]);
+  assert.deepEqual(notes(), [41, 40, 38, 36, 38, 40, 41, 43], 'F E D C D E F G');
 });

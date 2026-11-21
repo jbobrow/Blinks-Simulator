@@ -27,6 +27,7 @@ export const EXAMPLES = [
       { file: 'sound/01-Scale.ino', title: 'Hello, Bloop', blurb: 'Click to play a scale', layout: [[0, 0, 0, 1]] },
       { file: 'sound/02-Waves.ino', title: 'Waves', blurb: 'Hold to play, click to change the note', layout: [[0, 0, 0, 1]] },
       { file: 'sound/03-Chord.ino', title: 'Chord', blurb: 'Touch Bloops together to play a chord', layout: [[-1, 0, 0, 1], [0, -1, 0, 1], [0, 0, 0, 1]] },
+      { file: 'sound/04-Steps.ino', title: 'Steps', blurb: 'Double-click one: a scale spreads out from it', layout: [[-3, 0, 0, 1], [-2, 0, 0, 1], [-1, 0, 0, 1], [0, 0, 0, 1], [1, 0, 0, 1], [2, 0, 0, 1], [3, 0, 0, 1], [4, 0, 0, 1]] },
     ],
   },
   {
