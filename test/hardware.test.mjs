@@ -156,3 +156,26 @@ test('sound needs the Blink Bloop board', async () => {
   assert.equal(r.ok, false);
   assert.match(r.diagnostics[0].message, /'NOTE_C' was not declared/);
 });
+
+// The Blink NFC's BIOS talks to its NFC chip on PD0 and PD1, and stops with five red flashes when
+// something else drives them. A Bloop game shared to one has to leave them alone.
+test('a Bloop game shared to a Blink NFC runs there quietly, leaving the NFC chip its pins', async () => {
+  const bloop = await build('void setup() { setNote(NOTE_A); }\nvoid loop() { setColor(isBloopBlink() ? GREEN : BLUE); }\n', 'blink328bloop');
+  const nfc = await build('void setup() {}\nvoid loop() { setColor(YELLOW); }\n', 'blink328nfc');
+  const w = new HardwareWorld();
+  const a = w.addBlink(0, 0, 0), b = w.addBlink(5, 5, 0);
+  a.powerUp(bloop.program); b.powerUp(nfc.program);
+  const run = (ms) => { for (let t = 0; t < ms; t += 16) w.advance(16); };
+  let red = 0;
+  const watch = (ms) => { for (let t = 0; t < ms; t += 48) { run(48); if (b.avr.takeColors().filter(([r, g]) => r > 0.5 && g < 0.2).length >= 5) red++; } };
+  run(800);
+  a.press(true); run(4000); a.press(false);   // share: hold it alone until it spins blue, then let go
+  run(300);
+  w.lift(b); w.place(b, 1, 0);
+  watch(30000);
+  const game = (flash, at) => [...flash.subarray(at, at + 0x1700)];
+  assert.deepEqual(game(new Uint8Array(b.avr.cpu.progMem.buffer), 0), game(bloop.program.flash, 0x3900), 'it has the Bloop game');
+  assert.equal(red, 0, 'and no red error flashes');
+  assert.equal(b.avr.cpu.data[0x91], 0, 'timer 3 never plays');
+  assert.ok(b.avr.takeColors().some(([r, g, bl]) => bl > 0.5 && g < 0.2), 'isBloopBlink() is 0 there');
+});

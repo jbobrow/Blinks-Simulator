@@ -8,6 +8,10 @@
  *
  * The BIOS keeps every interrupt vector, so a game can't have an interrupt. The timers make the
  * sound on their own, and nothing here runs between passes of loop().
+ *
+ * The Blink NFC's BIOS talks to its NFC chip on these same two pins, and stops with five red
+ * flashes when something else is driving them. So on a Blink with that BIOS (a Bloop game can
+ * reach one by game sharing) the speaker stays quiet and the pins are left alone.
  */
 
 #include "blinklib.h"
@@ -37,11 +41,12 @@ static uint8_t wave = WAVE_ROUND;
 static uint8_t timed;               // a playNote(): it ends at endTime
 static uint32_t endTime;
 static uint8_t paused;
+static uint8_t nfc;                 // the BIOS uses the pins for an NFC chip: no speaker here
 
 static uint16_t soundingHz;         // what the timers play now (0: quiet)
 static uint8_t soundingWave;
 
-uint8_t isBloopBlink() { return 1; }
+uint8_t isBloopBlink() { return !nfc; }
 
 uint16_t noteHz(Note n) {
     if (n == 0 || n >= 64) return n;
@@ -72,15 +77,15 @@ Note noteDown(Note n, uint8_t steps) {
     return v < 64 ? 64 : v;
 }
 
-// Is Serial using the pins? Then they aren't ours
-static uint8_t serialOn() {
-    return UCSR0B & (_BV(TXEN0) | _BV(RXEN0));
+// Is Serial or an NFC chip using the pins? Then they aren't ours
+static uint8_t pinsTaken() {
+    return nfc || (UCSR0B & (_BV(TXEN0) | _BV(RXEN0)));
 }
 
 static void silence() {
     TCCR3B = 0; TCCR4B = 0;
     TCCR3A = 0; TCCR4A = 0;                     // let go of the pins
-    if (!serialOn()) DDRD &= ~(_BV(PD0) | _BV(PD1));   // inputs, with the BIOS's pull-ups: both high, nothing across the piezo
+    if (!pinsTaken()) DDRD &= ~(_BV(PD0) | _BV(PD1));   // inputs, with the BIOS's pull-ups: both high, nothing across the piezo
     soundingHz = 0;
 }
 
@@ -111,7 +116,7 @@ static void period(uint16_t hz, uint16_t *top, uint8_t *clockSelect) {
 }
 
 static void sound(uint16_t hz, uint8_t w) {
-    if (paused || serialOn()) return;
+    if (paused || pinsTaken()) return;
     if (hz == soundingHz && w == soundingWave) return;   // still playing it: no restart, no click
     if (!hz) { silence(); return; }
     uint16_t top;
@@ -155,7 +160,7 @@ void setWave(uint8_t w) {
 
 void bloop_pass() {
     if (!playing()) { if (soundingHz) silence(); return; }
-    if (wave == WAVE_NOISE && soundingHz && !paused && !serialOn()) {
+    if (wave == WAVE_NOISE && soundingHz && !paused && !pinsTaken()) {
         // a new pitch, from half to one and a half times the note's, every pass
         uint16_t top;
         uint8_t clockSelect;
@@ -166,6 +171,7 @@ void bloop_pass() {
 }
 
 void bloop_init() {
+    nfc = isNFCblink();
     silence();      // a game that arrives over IR starts without a reset, so the timers may still be playing
 }
 
